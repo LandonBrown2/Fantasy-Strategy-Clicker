@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Fantasy Strategy Clicker</title>
+<style>
+  body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #111;
+    color: #eee;
+    text-align: center;
+  }
+  canvas {
+    display: block;
+    margin: 0 auto;
+    background: #222;
+    border: 2px solid #555;
+  }
+  #ui {
+    padding: 10px;
+  }
+  button {
+    margin: 5px;
+    padding: 8px 12px;
+    background: #444;
+    color: white;
+    border: none;
+    cursor: pointer;
+  }
+  button:hover {
+    background: #666;
+  }
+</style>
+</head>
+<body>
+
+<h2>🧙 Fantasy Strategy Clicker</h2>
+
+<div id="ui">
+  Mana: <span id="mana">0</span> |
+  Wave: <span id="wave">1</span> |
+  Base HP: <span id="hp">100</span>
+  <br>
+  <button onclick="summon('knight')">⚔️ Knight (10)</button>
+  <button onclick="summon('archer')">🏹 Archer (15)</button>
+  <button onclick="summon('mage')">🔮 Mage (25)</button>
+</div>
+
+<canvas id="game" width="600" height="300"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let mana = 0;
+let wave = 1;
+let baseHP = 100;
+
+let units = [];
+let enemies = [];
+let spawnTimer = 0;
+
+// Balanced + Buffed Units
+const unitStats = {
+  knight: { hp: 80, dmg: 8, speed: 0.9, range: 12, emoji: "⚔️", cooldown: 25 },
+  archer: { hp: 45, dmg: 5, speed: 1.0, range: 90, emoji: "🏹", cooldown: 40 },
+  mage:   { hp: 35, dmg: 12, speed: 0.7, range: 130, emoji: "🔮", cooldown: 55 }
+};
+
+function summon(type) {
+  const cost = { knight:10, archer:15, mage:25 }[type];
+  if (mana >= cost) {
+    mana -= cost;
+    units.push({
+      x: 50,
+      y: Math.random() * 250 + 25,
+      hp: unitStats[type].hp,
+      attackTimer: 0,
+      ...unitStats[type]
+    });
+  }
+}
+
+canvas.addEventListener("click", () => {
+  mana += 1;
+});
+
+function spawnEnemy() {
+  enemies.push({
+    x: 580,
+    y: Math.random() * 250 + 25,
+    hp: 18 + wave * 4,
+    speed: 0.4 + wave * 0.025,
+    dmg: 4 + wave * 0.8,
+    emoji: "👹"
+  });
+}
+
+function getNearestEnemy(unit) {
+  let closest = null;
+  let minDist = Infinity;
+
+  for (let e of enemies) {
+    const dx = e.x - unit.x;
+    const dy = e.y - unit.y;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+
+    if (dist < minDist) {
+      minDist = dist;
+      closest = e;
+    }
+  }
+
+  return { target: closest, distance: minDist };
+}
+
+function update() {
+  spawnTimer++;
+  if (spawnTimer > 100 - Math.min(wave * 5, 80)) {
+    spawnEnemy();
+    spawnTimer = 0;
+  }
+
+  for (let u of units) {
+    u.attackTimer--;
+
+    const { target, distance } = getNearestEnemy(u);
+
+    if (target) {
+      const dx = target.x - u.x;
+      const dy = target.y - u.y;
+
+      if (distance > u.range) {
+        u.x += (dx / distance) * u.speed;
+        u.y += (dy / distance) * u.speed;
+      } else {
+        if (u.attackTimer <= 0) {
+          target.hp -= u.dmg;
+          u.attackTimer = u.cooldown;
+        }
+      }
+    } else {
+      u.x += u.speed;
+    }
+  }
+
+  for (let e of enemies) {
+    e.x -= e.speed;
+    if (e.x < 0) {
+      baseHP -= e.dmg;
+      e.hp = 0;
+    }
+  }
+
+  // Reduced incoming damage
+  for (let e of enemies) {
+    for (let u of units) {
+      if (Math.abs(u.x - e.x) < 15 && Math.abs(u.y - e.y) < 15) {
+        u.hp -= 0.3;
+      }
+    }
+  }
+
+  units = units.filter(u => u.hp > 0);
+  enemies = enemies.filter(e => {
+    if (e.hp <= 0) {
+      mana += 2;
+      return false;
+    }
+    return true;
+  });
+
+  if (Math.random() < 0.002) wave++;
+
+  if (baseHP <= 0) {
+    alert("Game Over! You reached wave " + wave);
+    location.reload();
+  }
+
+  document.getElementById("mana").textContent = Math.floor(mana);
+  document.getElementById("wave").textContent = wave;
+  document.getElementById("hp").textContent = Math.floor(baseHP);
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  ctx.fillStyle = "#888";
+  ctx.fillRect(0, 0, 10, canvas.height);
+
+  ctx.font = "16px Arial";
+
+  for (let u of units) {
+    ctx.fillText(u.emoji, u.x, u.y);
+  }
+
+  for (let e of enemies) {
+    ctx.fillText(e.emoji, e.x, e.y);
+  }
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+
+</body>
+</html>
